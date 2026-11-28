@@ -112,9 +112,34 @@ public class Incident extends AuditableAbstractAggregateRoot<Incident> {
         this.status = IncidentStatus.IN_PROGRESS;
     }
 
+    public void reassignTo(User user) {
+        if (assignment == null || (status != IncidentStatus.ASSIGNED && status != IncidentStatus.IN_PROGRESS)) {
+            throw new IllegalStateException("Only assigned or in-progress incidents can be reassigned.");
+        }
+        if (java.util.Objects.equals(assignment.getUserId(), user.getId())) {
+            throw new IllegalStateException("User is already responsible for this incident.");
+        }
+        assignment.reassignTo(user);
+        status = IncidentStatus.ASSIGNED;
+    }
+
+    public void submitResolution() {
+        if (status != IncidentStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Incident must be IN_PROGRESS to submit a resolution.");
+        }
+        status = IncidentStatus.PENDING_REVIEW;
+    }
+
+    public void returnResolution() {
+        if (status != IncidentStatus.PENDING_REVIEW) {
+            throw new IllegalStateException("Incident must be PENDING_REVIEW to return a resolution.");
+        }
+        status = IncidentStatus.IN_PROGRESS;
+    }
+
     public void close() {
-        if (this.status != IncidentStatus.IN_PROGRESS) {
-            throw new IllegalStateException("Incident must be IN_PROGRESS to close.");
+        if (this.status != IncidentStatus.PENDING_REVIEW) {
+            throw new IllegalStateException("Incident must be PENDING_REVIEW to close.");
         }
         this.assignment.complete();
         this.status = IncidentStatus.CLOSED;

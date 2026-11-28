@@ -64,6 +64,11 @@ public class Assignment extends AuditableModel {
         return priority.name();
     }
 
+    public void reassignTo(User user) {
+        if (completionDate != null) throw new IllegalStateException("Assignment already completed.");
+        this.user = java.util.Objects.requireNonNull(user);
+    }
+
     public void complete() {
         if (completionDate != null) throw new IllegalStateException("Assignment already completed.");
         completionDate = new Date();

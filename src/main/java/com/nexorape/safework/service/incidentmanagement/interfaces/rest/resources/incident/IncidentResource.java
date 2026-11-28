@@ -10,5 +10,6 @@ public record IncidentResource(
                 String status,
                 String documentUrl,
                 String reporterName,
-                String assigneeName) {
+                String assigneeName,
+                Long assigneeId) {
 }

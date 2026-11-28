@@ -40,7 +40,7 @@ class LegacyMigrationTests {
         }
         assertThrows(FlywayException.class,()->Flyway.configure().dataSource(url,user,password).load().migrate(),"A populated unreviewed database must not be auto-baselined.");
         var flyway=Flyway.configure().dataSource(url,user,password).baselineVersion("1").load();
-        flyway.baseline();assertEquals(6,flyway.migrate().migrationsExecuted);
+        flyway.baseline();assertEquals(7,flyway.migrate().migrationsExecuted);
         try(var c=DriverManager.getConnection(url,user,password);var s=c.createStatement()) {
             try(var r=s.executeQuery("SELECT password_hash,security_version,fk_company_id,membership_active FROM users WHERE id="+admin)) {
                 assertTrue(r.next());assertEquals(hash,r.getString(1));assertEquals(8,r.getLong(2));assertEquals(company,r.getLong(3));assertTrue(r.getBoolean(4));

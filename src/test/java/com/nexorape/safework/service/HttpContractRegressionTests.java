@@ -87,7 +87,7 @@ class HttpContractRegressionTests {
     }
     long create(String token,String title) throws Exception {
         var result=call("create incident","POST","/incidents",token,Map.of("title",title,"description","Synthetic description","location","Synthetic gate"));
-        status(result,201); assertEquals(10,result.body.size()); return result.body.get("id").asLong();
+        status(result,201); assertEquals(11,result.body.size()); return result.body.get("id").asLong();
     }
     String state(long id) { return incidents.findById(id).orElseThrow().getStatus(); }
     String snapshot(long id) {
@@ -140,7 +140,7 @@ class HttpContractRegressionTests {
     @Test void selfAssignmentAndResponsibleLifecycle() throws Exception {
         long id=create(workerToken,"Lifecycle synthetic hazard");
         var visible=call("own-company incident detail","GET","/incidents/"+id,workerToken,null);
-        status(visible,200);assertEquals(10,visible.body.size());
+        status(visible,200);assertEquals(11,visible.body.size());
         String base=snapshot(id);
         status(call("close OPEN","POST","/incidents/"+id+"/close",employerToken,null),409); assertEquals(base,snapshot(id));
         status(call("start OPEN","POST","/incidents/"+id+"/start",employerToken,null),409); assertEquals(base,snapshot(id));
@@ -161,19 +161,90 @@ class HttpContractRegressionTests {
         status(call("foreign assignment detail","GET","/assignments/"+assignment,foreignToken,null),404);
         status(call("other assignment detail","GET","/assignments/"+assignment,otherToken,null),404);
         status(call("foreign assignment priority","PATCH","/assignments/"+assignment+"/priority",foreignEmployerToken,Map.of("priority","HIGH")),404); assertEquals(base,snapshot(id));
-        status(call("other assignment priority","PATCH","/assignments/"+assignment+"/priority",otherToken,Map.of("priority","HIGH")),403); assertEquals(base,snapshot(id));
+        status(call("company employer sets priority","PATCH","/assignments/"+assignment+"/priority",otherToken,Map.of("priority","HIGH")),200); base=snapshot(id);
         status(call("reject start actor override","POST","/incidents/"+id+"/start",employerToken,Map.of("userId",otherEmployer.getId())),400); assertEquals(base,snapshot(id));
         status(call("responsible start","POST","/incidents/"+id+"/start",employerToken,null),200);
         assertEquals("IN_PROGRESS",state(id)); base=snapshot(id);
         status(call("take IN_PROGRESS","POST","/assignments",employerToken,Map.of("incidentId",id)),409); assertEquals(base,snapshot(id));
-        status(call("other responsible close","POST","/incidents/"+id+"/close",otherToken,null),403); assertEquals(base,snapshot(id));
-        status(call("responsible close","POST","/incidents/"+id+"/close",employerToken,null),200);
+        status(call("review required","POST","/incidents/"+id+"/close",otherToken,null),409); assertEquals(base,snapshot(id));
+        status(call("submit resolution","POST","/incidents/"+id+"/resolution",employerToken,Map.of("text","Synthetic resolution")),200);
+        assertEquals("PENDING_REVIEW",state(id));
+        status(call("employer review and close","POST","/incidents/"+id+"/close",otherToken,null),200);
         assertEquals("CLOSED",state(id));
         var detail=call("completed assignment","GET","/assignments/"+assignment,employerToken,null);
         status(detail,200); assertNotNull(OffsetDateTime.parse(detail.body.get("completionDate").asString()));
         base=snapshot(id);
         status(call("take CLOSED","POST","/assignments",employerToken,Map.of("incidentId",id)),409); assertEquals(base,snapshot(id));
         status(call("repeat close","POST","/incidents/"+id+"/close",employerToken,null),409); assertEquals(base,snapshot(id));
+    }
+    @Test void workerAssignmentDiscussionResolutionAndReview() throws Exception {
+        long id=create(workerToken,"Collaborative synthetic hazard");
+        var disabled=user(alpha,Roles.WORKER); disabled.setEnabled(false); users.saveAndFlush(disabled);
+        var unrelated=user(alpha,Roles.WORKER); String unrelatedToken=login(unrelated);
+        var candidates=call("eligible assignees","GET","/incidents/"+id+"/assignees?page=0",employerToken,null);
+        status(candidates,200);
+        var candidateIds=new java.util.HashSet<Long>(); for(var row:candidates.body) candidateIds.add(row.get("id").asLong());
+        assertTrue(candidateIds.contains(worker.getId())); assertFalse(candidateIds.contains(disabled.getId())); assertFalse(candidateIds.contains(foreignWorker.getId()));
+        status(call("worker cannot list candidates","GET","/incidents/"+id+"/assignees",workerToken,null),403);
+        status(call("foreign employer cannot list candidates","GET","/incidents/"+id+"/assignees",foreignEmployerToken,null),404);
+        status(call("reject disabled assignee","POST","/assignments",employerToken,Map.of("incidentId",id,"assigneeId",disabled.getId())),403);
+        status(call("unrelated worker cannot discuss","POST","/incidents/"+id+"/comments",unrelatedToken,Map.of("text","Invalid")),403);
+        status(call("unrelated worker cannot read discussion","GET","/incidents/"+id+"/activity",unrelatedToken,null),403);
+        status(call("reject foreign assignee","POST","/assignments",employerToken,Map.of("incidentId",id,"assigneeId",foreignWorker.getId())),404);
+        status(call("assign approved worker","POST","/assignments",employerToken,Map.of("incidentId",id,"assigneeId",worker.getId())),201);
+        var info=call("assignee identity","GET","/incidents/"+id,employerToken,null);
+        status(info,200);assertEquals(worker.getId().longValue(),info.body.get("assigneeId").asLong());
+        status(call("foreign comment rejected","POST","/incidents/"+id+"/comments",foreignToken,Map.of("text","Invalid")),404);
+        status(call("participant comment","POST","/incidents/"+id+"/comments",workerToken,Map.of("text","Starting inspection")),201);
+        status(call("non-assignee start rejected","POST","/incidents/"+id+"/start",employerToken,null),403);
+        status(call("assignee starts","POST","/incidents/"+id+"/start",workerToken,null),200);
+        status(call("worker cannot close","POST","/incidents/"+id+"/close",workerToken,null),403);
+        status(call("submit first resolution","POST","/incidents/"+id+"/resolution",workerToken,Map.of("text","First attempt")),200);
+        assertEquals("PENDING_REVIEW",state(id));
+        status(call("reject blank return reason","POST","/incidents/"+id+"/return",employerToken,Map.of("reason"," ")),400);
+        status(call("return for correction","POST","/incidents/"+id+"/return",employerToken,Map.of("reason","Recheck hazard")),200);
+        assertEquals("IN_PROGRESS",state(id));
+        status(call("reassign approved member","POST","/incidents/"+id+"/reassign",employerToken,Map.of("assigneeId",otherEmployer.getId())),200);
+        assertEquals("ASSIGNED",state(id));
+        status(call("old assignee cannot start","POST","/incidents/"+id+"/start",workerToken,null),403);
+        status(call("new assignee starts","POST","/incidents/"+id+"/start",otherToken,null),200);
+        status(call("submit revised resolution","POST","/incidents/"+id+"/resolution",otherToken,Map.of("text","Hazard corrected")),200);
+        status(call("employer approves resolution","POST","/incidents/"+id+"/close",employerToken,null),200);
+        assertEquals("CLOSED",state(id));
+        var history=call("reporter reads history","GET","/incidents/"+id+"/activity?page=0",workerToken,null);
+        status(history,200);
+        assertTrue(history.body.toString().contains("First attempt"));
+        assertTrue(history.body.toString().contains("Recheck hazard"));
+        assertTrue(history.body.toString().contains("Hazard corrected"));
+        status(call("foreign timeline rejected","GET","/incidents/"+id+"/activity",foreignToken,null),404);
+        var marker="(#"+id+")";
+        var delivered=notifications.findAll().stream().filter(n -> n.getBody()!=null && n.getBody().contains(marker)).toList();
+        assertTrue(delivered.stream().anyMatch(n -> n.getSubject().equals("Incident reported") && n.getRecipientId().equals(employer.getId().toString())));
+        assertFalse(delivered.stream().anyMatch(n -> n.getSubject().equals("Incident reported") && n.getRecipientId().equals(worker.getId().toString())));
+        assertTrue(delivered.stream().anyMatch(n -> n.getSubject().equals("Incident resolution submitted") && n.getRecipientId().equals(employer.getId().toString())));
+        assertTrue(delivered.stream().anyMatch(n -> n.getSubject().equals("Incident resolution returned") && n.getRecipientId().equals(worker.getId().toString())));
+        assertFalse(delivered.stream().anyMatch(n -> n.getRecipientId().equals(unrelated.getId().toString()) || n.getRecipientId().equals(foreignWorker.getId().toString())));
+    }
+    @Test void distinctWorkerAssigneeGainsDiscussionAndEvidencePermissions() throws Exception {
+        long id=create(workerToken,"Separate assignee synthetic hazard");
+        var member=user(alpha,Roles.WORKER); String memberToken=login(member);
+        String path="/incidents/"+id;
+        assertFalse(call("unassigned member cannot edit evidence","GET",path+"/evidence",memberToken,null).body.get("canEdit").asBoolean());
+        status(call("unassigned member cannot read discussion","GET",path+"/activity",memberToken,null),403);
+        status(call("assign separate worker","POST","/assignments",employerToken,Map.of("incidentId",id,"assigneeId",member.getId())),201);
+        assertTrue(call("worker assignee can edit evidence","GET",path+"/evidence",memberToken,null).body.get("canEdit").asBoolean());
+        status(call("worker assignee reads discussion","GET",path+"/activity",memberToken,null),200);
+        status(call("worker assignee comments","POST",path+"/comments",memberToken,Map.of("text","Checking evidence")),201);
+        status(call("reporter cannot start on behalf of assignee","POST",path+"/start",workerToken,null),403);
+        status(call("reassign incident","POST",path+"/reassign",employerToken,Map.of("assigneeId",worker.getId())),200);
+        status(call("previous assignee cannot read discussion","GET",path+"/activity",memberToken,null),403);
+        assertFalse(call("previous assignee cannot edit evidence","GET",path+"/evidence",memberToken,null).body.get("canEdit").asBoolean());
+        var marker="(#"+id+")";
+        var sent=notifications.findByRecipientIdAndCompanyIdOrderByCreatedAtDesc(member.getId().toString(),alpha.getId()).stream()
+            .filter(n -> n.getBody()!=null && n.getBody().contains(marker)).toList();
+        assertEquals(1,sent.stream().filter(n -> n.getSubject().equals("Incident assigned")).count());
+        assertEquals(1,sent.stream().filter(n -> n.getSubject().equals("Incident reassigned")).count());
+        assertFalse(sent.stream().anyMatch(n -> n.getSubject().equals("New incident comment")));
     }
     @Test void readNotificationsAreRecipientScopedPersistentAndIdempotent() throws Exception {
         var notice=notifications.saveAndFlush(new Notification(worker.getId().toString(),"Read test","Synthetic",alpha.getId()));

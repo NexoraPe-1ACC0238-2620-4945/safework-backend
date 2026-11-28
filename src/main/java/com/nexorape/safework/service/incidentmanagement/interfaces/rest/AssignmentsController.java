@@ -15,7 +15,7 @@ public class AssignmentsController {
     private final IncidentCommandService commands; private final AssignmentQueryService queries; private final AccessPolicy access;
     public AssignmentsController(IncidentCommandService commands,AssignmentQueryService queries,AccessPolicy access) { this.commands=commands;this.queries=queries;this.access=access; }
     @PostMapping public ResponseEntity<AssignmentResource> take(@Valid @RequestBody CreateAssignmentResource resource) {
-        var assignment=commands.handle(new CreateAssignmentCommand(resource.incidentId(),access.mobile().getId())).orElseThrow(ApiException::notFound);
+        var assignment=commands.handle(new CreateAssignmentCommand(resource.incidentId(),access.mobile().getId(),resource.assigneeId())).orElseThrow(ApiException::notFound);
         return ResponseEntity.status(201).body(AssignmentResourceFromEntityAssembler.toResourceFromEntity(assignment));
     }
     @GetMapping public List<AssignmentResource> list() {

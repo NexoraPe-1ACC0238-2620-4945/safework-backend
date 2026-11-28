@@ -63,7 +63,7 @@ public class IncidentEvidenceService {
         if(!canEdit(item,actor)) throw ApiException.forbidden();
     }
     private boolean canEdit(com.nexorape.safework.service.incidentmanagement.domain.model.aggregates.Incident item,User actor) {
-        boolean responsible=access.has(actor,"EMPLOYER") && item.getAssignment()!=null
+        boolean responsible=item.getAssignment()!=null
             && item.getAssignment().getUserId().equals(actor.getId());
         return item.getUserId().equals(actor.getId()) || responsible;
     }

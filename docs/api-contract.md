@@ -1,3 +1,5 @@
+> Historical contract: for the new incident collaboration endpoints and state transitions, see [incident-collaboration-review.md](incident-collaboration-review.md). This document predates the existing self-service membership and mobile-workflow changes.
+
 > Historical document for the original backend. The current alternative is documented in alternative-api.md and alternative-deployment.md.
 
 # Current-course API contract

@@ -10,10 +10,20 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.http.*;
 import jakarta.validation.Valid;
 import java.util.List;
+import com.nexorape.safework.service.incidentmanagement.application.internal.commandservices.IncidentActivityService;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 @RestController @RequestMapping(value="/api/v1/incidents",produces=MediaType.APPLICATION_JSON_VALUE)
 public class IncidentsController {
     private final IncidentCommandService commands; private final IncidentQueryService queries; private final AccessPolicy access;
-    public IncidentsController(IncidentCommandService commands,IncidentQueryService queries,AccessPolicy access) { this.commands=commands;this.queries=queries;this.access=access; }
+    private final IncidentActivityService activity;
+    public IncidentsController(IncidentCommandService commands,IncidentQueryService queries,AccessPolicy access,IncidentActivityService activity) {
+        this.commands=commands;this.queries=queries;this.access=access;this.activity=activity;
+    }
+    public record AssigneeRequest(@NotNull @Positive Long assigneeId) {}
+    public record TextRequest(@NotBlank @com.nexorape.safework.service.shared.interfaces.rest.validation.CodePointLength(max=4000) String text) {}
+    public record ReturnRequest(@NotBlank @com.nexorape.safework.service.shared.interfaces.rest.validation.CodePointLength(max=2000) String reason) {}
     @PostMapping public ResponseEntity<IncidentResource> create(@Valid @RequestBody CreateIncidentResource resource) {
         var actor=access.mobile();
         var item=commands.handle(new CreateIncidentCommand(actor.getId(),actor.getCompanyId(),resource.title(),resource.description(),resource.location())).orElseThrow(ApiException::notFound);
@@ -28,6 +38,24 @@ public class IncidentsController {
     }
     @PostMapping("/{incidentId}/close") public IncidentResource close(@PathVariable Long incidentId) {
         return IncidentResourceFromEntityAssembler.toResourceFromEntity(commands.handle(new CloseIncidentCommand(incidentId,access.mobile().getId())).orElseThrow(ApiException::notFound));
+    }
+    @PostMapping("/{incidentId}/reassign") public IncidentResource reassign(@PathVariable Long incidentId,@Valid @RequestBody AssigneeRequest resource) {
+        return IncidentResourceFromEntityAssembler.toResourceFromEntity(commands.reassign(incidentId,resource.assigneeId()));
+    }
+    @PostMapping("/{incidentId}/resolution") public IncidentResource resolution(@PathVariable Long incidentId,@Valid @RequestBody TextRequest resource) {
+        return IncidentResourceFromEntityAssembler.toResourceFromEntity(commands.submitResolution(incidentId,resource.text()));
+    }
+    @PostMapping("/{incidentId}/return") public IncidentResource returnResolution(@PathVariable Long incidentId,@Valid @RequestBody ReturnRequest resource) {
+        return IncidentResourceFromEntityAssembler.toResourceFromEntity(commands.returnResolution(incidentId,resource.reason()));
+    }
+    @PostMapping("/{incidentId}/comments") public ResponseEntity<IncidentActivityResource> comment(@PathVariable Long incidentId,@Valid @RequestBody TextRequest resource) {
+        return ResponseEntity.status(201).body(commands.comment(incidentId,resource.text()));
+    }
+    @GetMapping("/{incidentId}/assignees") public List<AssigneeOptionResource> assignees(@PathVariable Long incidentId,@RequestParam(defaultValue="0") int page) {
+        return activity.assignees(incidentId,page);
+    }
+    @GetMapping("/{incidentId}/activity") public List<IncidentActivityResource> activity(@PathVariable Long incidentId,@RequestParam(defaultValue="0") int page) {
+        return activity.list(incidentId,page);
     }
     @PatchMapping("/{incidentId}/document") public IncidentResource document(@PathVariable Long incidentId,@Valid @RequestBody UpdateIncidentDocumentResource resource) {
         return IncidentResourceFromEntityAssembler.toResourceFromEntity(commands.handle(new UpdateIncidentDocumentCommand(incidentId,resource.documentUrl())).orElseThrow(ApiException::notFound));

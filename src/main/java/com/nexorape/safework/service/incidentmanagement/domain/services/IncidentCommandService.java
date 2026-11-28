@@ -24,6 +24,11 @@ public interface IncidentCommandService {
 
     Optional<Incident> handle(CloseIncidentCommand command);
 
+    Incident reassign(Long incidentId, Long assigneeId);
+    Incident submitResolution(Long incidentId, String text);
+    Incident returnResolution(Long incidentId, String reason);
+    com.nexorape.safework.service.incidentmanagement.interfaces.rest.resources.incident.IncidentActivityResource comment(Long incidentId, String text);
+
     Optional<Assignment> handle(
             com.nexorape.safework.service.incidentmanagement.domain.model.commands.assignment.UpdateAssignmentPriorityCommand command);
 

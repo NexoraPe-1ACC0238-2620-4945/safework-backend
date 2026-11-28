@@ -15,6 +15,7 @@ public class IncidentResourceFromEntityAssembler {
                 entity.getStatus(),
                 entity.getDocumentUrl(),
                 entity.getUser().getFullName(),
-                entity.getAssignment() != null ? entity.getAssignment().getUser().getFullName() : null);
+                entity.getAssignment() != null ? entity.getAssignment().getUser().getFullName() : null,
+                entity.getAssignment() != null ? entity.getAssignment().getUserId() : null);
     }
 }

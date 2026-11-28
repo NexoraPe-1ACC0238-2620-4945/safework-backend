@@ -2,5 +2,9 @@ package com.nexorape.safework.service.incidentmanagement.domain.model.commands.a
 
 public record CreateAssignmentCommand(
         Long incidentId,
-        Long userId) {
+        Long userId,
+        Long assigneeId) {
+    public CreateAssignmentCommand(Long incidentId, Long userId) {
+        this(incidentId, userId, userId);
+    }
 }

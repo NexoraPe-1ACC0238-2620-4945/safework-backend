@@ -87,7 +87,7 @@ class OnboardingHttpTests {
     }
     long create(String token,String title) throws Exception {
         var result=call("create incident","POST","/incidents",token,Map.of("title",title,"description","Synthetic description","location","Synthetic gate"));
-        status(result,201); assertEquals(10,result.body.size()); return result.body.get("id").asLong();
+        status(result,201); assertEquals(11,result.body.size()); return result.body.get("id").asLong();
     }
     String state(long id) { return incidents.findById(id).orElseThrow().getStatus(); }
     String snapshot(long id) {

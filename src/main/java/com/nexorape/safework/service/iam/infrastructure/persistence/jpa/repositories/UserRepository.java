@@ -10,6 +10,9 @@ import java.util.Optional;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
+    java.util.List<User> findByCompany_IdAndEnabledTrueAndMembershipActiveTrue(Long companyId);
+    @org.springframework.data.jpa.repository.Query("select distinct u from User u join u.roles r where u.company.id=:companyId and u.enabled=true and u.membershipActive=true order by u.id")
+    java.util.List<User> findEligibleAssignees(@org.springframework.data.repository.query.Param("companyId") Long companyId, org.springframework.data.domain.Pageable pageable);
     java.util.List<User> findByCompany_IdOrderByIdAsc(Long companyId, org.springframework.data.domain.Pageable pageable);
 
     /**

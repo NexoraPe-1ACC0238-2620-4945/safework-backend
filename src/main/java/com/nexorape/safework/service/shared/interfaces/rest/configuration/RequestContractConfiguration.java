@@ -14,7 +14,8 @@ public class RequestContractConfiguration implements WebMvcConfigurer {
                     boolean companies="GET".equals(request.getMethod()) && route.equals("/api/v1/companies");
                     boolean memberships="GET".equals(request.getMethod()) && (route.equals("/api/v1/users/me/membership-requests")
                         || route.matches("/api/v1/companies/[0-9]+/(?:membership-requests|members)"));
-                    var allowed=companies?java.util.Set.of("search","page","size"):memberships?java.util.Set.of("page","size"):java.util.Set.of();
+                    boolean activity="GET".equals(request.getMethod()) && route.matches("/api/v1/incidents/[0-9]+/(?:activity|assignees)");
+                    var allowed=companies?java.util.Set.of("search","page","size"):memberships?java.util.Set.of("page","size"):activity?java.util.Set.of("page"):java.util.Set.of();
                     if(!allowed.containsAll(request.getParameterMap().keySet()) || request.getParameterMap().values().stream().anyMatch(v->v.length!=1)) throw ApiException.validation();
                 }
                 Object variables=request.getAttribute(org.springframework.web.servlet.HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);

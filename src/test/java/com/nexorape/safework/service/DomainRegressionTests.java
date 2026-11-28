@@ -19,7 +19,13 @@ class DomainRegressionTests {
         assertThrows(IllegalStateException.class,()->item.assignTo(new User()));
         assertThrows(IllegalStateException.class,item::close);
         assertEquals("ASSIGNED",item.getStatus());
-        item.startProgress(); item.close();
+        item.startProgress();
+        assertThrows(IllegalStateException.class,item::close);
+        item.submitResolution();
+        assertEquals("PENDING_REVIEW",item.getStatus());
+        item.returnResolution();
+        assertEquals("IN_PROGRESS",item.getStatus());
+        item.submitResolution(); item.close();
         assertEquals("CLOSED",item.getStatus()); assertNotNull(item.getAssignment().getCompletionDate());
         assertThrows(IllegalStateException.class,item::startProgress);
         assertThrows(IllegalStateException.class,item::close);
