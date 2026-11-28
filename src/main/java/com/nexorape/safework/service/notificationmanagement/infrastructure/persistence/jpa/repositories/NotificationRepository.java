@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.UUID;
+import java.util.List;
 
 /**
  * JPA repository for managing Notification entities.
@@ -13,6 +14,12 @@ import java.util.UUID;
 
 @Repository
 public interface NotificationRepository extends JpaRepository<Notification, UUID> {
+    List<Notification> findTop20ByPushCompletedAtIsNullAndNextPushAtLessThanEqualOrderByCreatedAtAsc(java.time.Instant now);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select n from Notification n where n.id=:id")
+    java.util.Optional<Notification> lockForPush(@org.springframework.data.repository.query.Param("id") UUID id);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    java.util.Optional<Notification> findByIdAndRecipientIdAndCompanyId(UUID id, String recipientId, Long companyId);
     java.util.List<Notification> findByRecipientIdAndCompanyIdOrderByCreatedAtDesc(String recipientId, Long companyId);
 
     /**

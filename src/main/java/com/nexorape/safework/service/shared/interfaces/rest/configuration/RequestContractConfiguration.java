@@ -20,6 +20,12 @@ public class RequestContractConfiguration implements WebMvcConfigurer {
                 Object variables=request.getAttribute(org.springframework.web.servlet.HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
                 if(variables instanceof java.util.Map<?,?> map) {
                     for(var entry:map.entrySet()) if(entry.getKey().toString().endsWith("Id")) {
+                        if ("notificationId".equals(entry.getKey())) {
+                            var value=entry.getValue().toString();
+                            try { if (!java.util.UUID.fromString(value).toString().equalsIgnoreCase(value)) throw ApiException.validation(); }
+                            catch (IllegalArgumentException ex) { throw ApiException.validation(); }
+                            continue;
+                        }
                         try { if(Long.parseLong(entry.getValue().toString())<=0) throw ApiException.validation(); }
                         catch(NumberFormatException ex) { throw ApiException.validation(); }
                     }

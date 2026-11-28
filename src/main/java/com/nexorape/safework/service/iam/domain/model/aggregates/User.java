@@ -67,6 +67,8 @@ public class User extends AuditableAbstractAggregateRoot<User> {
     @Getter
     private String profilePictureUrl;
 
+    private java.time.Instant emailVerifiedAt;
+
     // Constructors
     /**
      * Default constructor

@@ -34,6 +34,20 @@ public class Notification {
 
     private Instant createdAt;
 
+    private Instant readAt;
+    private int pushAttempts;
+    private Instant nextPushAt;
+    private Instant pushCompletedAt;
+
+    public void finishPush(boolean sent) { if(sent) markAsSent(); pushCompletedAt=Instant.now(); }
+    public void retryPush() {
+        pushAttempts++;
+        if(pushAttempts>=5) finishPush(false);
+        else nextPushAt=Instant.now().plusSeconds(60L << (pushAttempts-1));
+    }
+
+    public void markAsRead() { if (readAt == null) readAt = Instant.now(); }
+
     @Column(nullable = false)
     private Long companyId;
 
@@ -43,6 +57,7 @@ public class Notification {
         this.body = body;
         this.status = NotificationStatus.PENDING;
         this.createdAt = Instant.now();
+        this.nextPushAt = this.createdAt;
         this.companyId = companyId;
     }
 

@@ -175,6 +175,54 @@ class HttpContractRegressionTests {
         status(call("take CLOSED","POST","/assignments",employerToken,Map.of("incidentId",id)),409); assertEquals(base,snapshot(id));
         status(call("repeat close","POST","/incidents/"+id+"/close",employerToken,null),409); assertEquals(base,snapshot(id));
     }
+    @Test void readNotificationsAreRecipientScopedPersistentAndIdempotent() throws Exception {
+        var notice=notifications.saveAndFlush(new Notification(worker.getId().toString(),"Read test","Synthetic",alpha.getId()));
+        String route="/notifications/"+notice.getId()+"/read";
+        status(call("read without session","PATCH",route,null,null),401);
+        status(call("read another recipient","PATCH",route,employerToken,null),404);
+        status(call("read another company","PATCH",route,foreignToken,null),404);
+        status(call("read without membership","PATCH",route,adminToken,null),403);
+        assertNull(notifications.findById(notice.getId()).orElseThrow().getReadAt());
+        var result=call("read own notification","PATCH",route,workerToken,null);
+        status(result,200);assertTrue(result.body.get("isRead").asBoolean());
+        var readAt=notifications.findById(notice.getId()).orElseThrow().getReadAt();
+        assertNotNull(readAt);
+        status(call("repeat read","PATCH",route,workerToken,null),200);
+        assertEquals(readAt,notifications.findById(notice.getId()).orElseThrow().getReadAt());
+        var inbox=call("read persists in inbox","GET","/notifications/my-notifications",workerToken,null);
+        status(inbox,200);
+        boolean found=false;
+        for(var item:inbox.body)if(item.get("id").asString().equals(notice.getId().toString())){found=true;assertTrue(item.get("isRead").asBoolean());}
+        assertTrue(found);
+        status(call("unknown notification","PATCH","/notifications/"+UUID.randomUUID()+"/read",workerToken,null),404);
+    }
+    @Test void evidenceIsBoundedPersistentAndCompanyScoped() throws Exception {
+        long id=create(workerToken,"Evidence synthetic incident");
+        String route="/incidents/"+id+"/evidence";
+        byte[] content="%PDF-1.7\nSynthetic fixture\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        var upload=Map.of("filename","report.pdf","contentType","application/pdf","data",Base64.getEncoder().encodeToString(content));
+        var initial=call("empty evidence","GET",route,workerToken,null);
+        status(initial,200);assertTrue(initial.body.get("file").isNull());assertTrue(initial.body.get("canEdit").asBoolean());
+        status(call("evidence without session","GET",route,null,null),401);
+        status(call("foreign evidence","GET",route,foreignToken,null),404);
+        status(call("unassigned employer cannot upload","POST",route,employerToken,upload),403);
+        status(call("foreign upload","POST",route,foreignToken,upload),404);
+        var saved=call("reporter upload","POST",route,workerToken,upload);
+        status(saved,201);assertEquals(content.length,saved.body.get("size").asInt());
+        var downloaded=call("company download","GET",route+"/content",employerToken,null);
+        status(downloaded,200);assertArrayEquals(content,Base64.getDecoder().decode(downloaded.body.get("data").asString()));
+        status(call("foreign download","GET",route+"/content",foreignToken,null),404);
+        status(call("unassigned employer cannot remove","DELETE",route,employerToken,null),403);
+        status(call("reject filename traversal","POST",route,workerToken,Map.of("filename","../file.pdf","contentType","application/pdf","data",upload.get("data"))),400);
+        status(call("reject mismatched file type","POST",route,workerToken,Map.of("filename","file.png","contentType","image/png","data",upload.get("data"))),400);
+        byte[] oversized=new byte[5*1024*1024+1];
+        status(call("reject oversized evidence","POST",route,workerToken,Map.of("filename","big.pdf","contentType","application/pdf","data",Base64.getEncoder().encodeToString(oversized))),413);
+        status(call("take evidence incident","POST","/assignments",employerToken,Map.of("incidentId",id)),201);
+        assertTrue(call("responsible edit permission","GET",route,employerToken,null).body.get("canEdit").asBoolean());
+        status(call("responsible replacement","POST",route,employerToken,upload),201);
+        status(call("responsible remove","DELETE",route,employerToken,null),204);
+        status(call("removed evidence unavailable","GET",route+"/content",workerToken,null),404);
+    }
     @Test void companyScopeNotificationsAndStorageLimits() throws Exception {
         long id=create(foreignToken,"Foreign synthetic incident");
         status(call("foreign incident detail","GET","/incidents/"+id,workerToken,null),404);
@@ -202,7 +250,7 @@ class HttpContractRegressionTests {
         for(var item:messages.body) {
             var notification=notifications.findById(UUID.fromString(item.get("id").asString())).orElseThrow();
             assertEquals(worker.getId().toString(),notification.getRecipientId()); assertEquals(alpha.getId(),notification.getCompanyId());
-            assertNotNull(OffsetDateTime.parse(item.get("createdAt").asString())); assertFalse(item.get("isRead").asBoolean());
+            assertNotNull(OffsetDateTime.parse(item.get("createdAt").asString())); assertEquals(notification.getReadAt()!=null,item.get("isRead").asBoolean());
             if(item.get("id").asString().equals(own.getId().toString())) found=true;
             assertNotEquals(foreign.getId().toString(),item.get("id").asString()); assertNotEquals(stale.getId().toString(),item.get("id").asString());
         }

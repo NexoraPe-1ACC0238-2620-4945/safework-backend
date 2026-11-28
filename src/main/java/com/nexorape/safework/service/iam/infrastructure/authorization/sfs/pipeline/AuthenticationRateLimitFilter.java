@@ -12,7 +12,7 @@ public class AuthenticationRateLimitFilter extends OncePerRequestFilter {
     private static class Window { long started; int count; Window(long started){this.started=started;} }
     protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
         var path=request.getRequestURI();
-        if(!path.equals("/api/v1/authentication/sign-in") && !path.equals("/api/v1/authentication/sign-up")) { chain.doFilter(request,response); return; }
+        if(!path.startsWith("/api/v1/authentication/") && !path.startsWith("/api/v1/users/me/email-verification")) { chain.doFilter(request,response); return; }
         var now=System.currentTimeMillis();
         if(windows.size()>=10000) windows.entrySet().removeIf(e -> now-e.getValue().started>=60000);
         var window=windows.get(request.getRemoteAddr());

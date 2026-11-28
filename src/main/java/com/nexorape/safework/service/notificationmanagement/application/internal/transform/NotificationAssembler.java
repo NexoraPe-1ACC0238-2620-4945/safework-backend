@@ -42,7 +42,7 @@ public class NotificationAssembler {
                 entity.getSubject(),
                 entity.getBody(),
                 entity.getCreatedAt(),
-                false // Defaulting to false as isRead is not yet implemented in Entity
+                entity.getReadAt() != null
         );
     }
 }
